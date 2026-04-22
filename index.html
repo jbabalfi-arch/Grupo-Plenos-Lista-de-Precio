@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <title>Grupo Plenos | Portal de Precios</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body { background-color: #0d1117; color: #e6edf3; font-family: sans-serif; }
+        .sidebar { background-color: #161b22; border-right: 1px solid #30363d; min-width: 320px; }
+        .tabla-contenedor { background-color: #161b22; border: 1px solid #30363d; border-radius: 8px; }
+        
+        .btn-admin { 
+            background: #2ea043; 
+            color: white; 
+            padding: 12px; 
+            border-radius: 8px; 
+            width: 100%; 
+            font-weight: bold; 
+            cursor: pointer; 
+            display: flex; 
+            align-items: center; 
+            justify-content: center;
+            gap: 10px;
+            transition: background 0.2s;
+        }
+        .btn-admin:hover { background: #3fb950; }
+        
+        .logo-text { font-size: 42px; font-weight: 800; color: #e6edf3; line-height: 0.9; letter-spacing: -1px; }
+        .logo-sub { font-size: 11px; color: #8b949e; letter-spacing: 2px; font-weight: bold; margin-top: 5px; }
+        .dots { display: flex; gap: 4px; margin-top: 8px; }
+        .dot { width: 12px; height: 12px; transform: rotate(45deg); }
+    </style>
+</head>
+<body class="flex flex-col md:flex-row h-screen">
+
+    <aside class="sidebar p-8 flex flex-col gap-8">
+        <div class="mb-4">
+            <div class="logo-text text-gray-300">GRUPO<br><span class="text-gray-400">PLENOS</span></div>
+            <div class="dots">
+                <div class="dot bg-[#00bcd4]"></div>
+                <div class="dot bg-[#e91e63]"></div>
+                <div class="dot bg-[#ffeb3b]"></div>
+                <div class="dot bg-[#9e9e9e]"></div>
+                <div class="logo-sub ml-2 uppercase">Tecnología de Impresión</div>
+            </div>
+        </div>
+
+        <div class="mt-4">
+            <label class="block text-xs font-bold text-gray-400 mb-2 uppercase flex items-center gap-2">
+                <span class="text-blue-400">🔍</span> BUSCAR PRODUCTO
+            </label>
+            <input type="text" id="filtro" placeholder="Ej: Ricoh, LED, Toner..." 
+                class="w-full bg-[#0d1117] border border-[#30363d] rounded-lg px-4 py-3 text-white text-sm outline-none focus:border-blue-500">
+        </div>
+
+        <div class="mt-4">
+            <label class="block text-xs font-bold text-blue-400 mb-2 uppercase flex items-center gap-2 tracking-tighter">
+                <span>⚙️</span> BASE DE DATOS
+            </label>
+            <button onclick="cargarDesdeDrive()" class="btn-admin">
+                <span>🔄</span> Actualizar Precios
+            </button>
+            <p class="text-[10px] text-gray-500 mt-2 italic text-center">Los datos se sincronizan con Google Drive.</p>
+        </div>
+
+        <div id="status" class="mt-auto text-[10px] text-gray-500 font-bold uppercase flex items-center justify-center gap-1">
+            ESTADO: <span id="statusText">CONECTADO</span> <span id="statusIcon" class="text-green-500">✅</span>
+        </div>
+    </aside>
+
+    <main class="flex-1 p-6 overflow-hidden flex flex-col">
+        <div id="vacio" class="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-[#30363d] rounded-xl hidden">
+            <h2 class="text-2xl font-bold text-gray-600">Cargando datos...</h2>
+            <p class="text-gray-500 mt-2 text-sm">Obteniendo lista de precios desde la nube.</p>
+        </div>
+
+        <div id="vistaDatos" class="flex-1 overflow-hidden flex flex-col">
+            <div class="overflow-auto flex-1 tabla-contenedor">
+                <table class="w-full text-left text-sm">
+                    <thead class="sticky top-0 bg-[#21262d] text-gray-400 uppercase text-[11px] font-bold">
+                        <tr id="cabeceraTabla"></tr>
+                    </thead>
+                    <tbody id="cuerpoTabla" class="divide-y divide-[#30363d]"></tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <script>
+        let datos = [];
+        const filtro = document.getElementById('filtro');
+        // URL de exportación directa para archivos Excel de Google Drive
+        const driveUrl = 'https://docs.google.com/spreadsheets/d/1MZJAwRWifDMW3_YaDnAzdFGScb-oLCcn/export?format=xlsx';
+
+        async function cargarDesdeDrive() {
+            const statusText = document.getElementById('statusText');
+            const statusIcon = document.getElementById('statusIcon');
+            
+            try {
+                statusText.innerText = 'ACTUALIZANDO...';
+                statusIcon.innerText = '⏳';
+
+                const response = await fetch(driveUrl);
+                if (!response.ok) throw new Error('Error al descargar el archivo');
+                
+                const arrayBuffer = await response.arrayBuffer();
+                const data = new Uint8Array(arrayBuffer);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                
+                datos = XLSX.utils.sheet_to_json(sheet);
+                
+                if (datos.length > 0) {
+                    localStorage.setItem('plenos_db', JSON.stringify(datos));
+                    actualizarTabla(datos);
+                    statusText.innerText = 'CONECTADO';
+                    statusIcon.innerText = '✅';
+                }
+            } catch (error) {
+                console.error('Error:', error);
+                statusText.innerText = 'ERROR DE CARGA';
+                statusIcon.innerText = '❌';
+                
+                // Si falla la carga pero hay datos locales, usarlos
+                const guardados = localStorage.getItem('plenos_db');
+                if (guardados) {
+                    datos = JSON.parse(guardados);
+                    actualizarTabla(datos);
+                }
+            }
+        }
+
+        window.onload = () => {
+            // Intentar cargar datos frescos al iniciar
+            cargarDesdeDrive();
+        };
+
+        filtro.addEventListener('input', (e) => {
+            const buscar = e.target.value.toLowerCase();
+            const filtrados = datos.filter(f => 
+                Object.values(f).some(v => String(v).toLowerCase().includes(buscar))
+            );
+            actualizarTabla(filtrados);
+        });
+
+        function actualizarTabla(lista) {
+            const head = document.getElementById('cabeceraTabla');
+            const body = document.getElementById('cuerpoTabla');
+            const vista = document.getElementById('vistaDatos');
+            const vacio = document.getElementById('vacio');
+            
+            head.innerHTML = ''; body.innerHTML = '';
+            if (lista.length === 0) {
+                vacio.classList.remove('hidden');
+                vista.classList.add('hidden');
+                return;
+            }
+
+            vacio.classList.add('hidden');
+            vista.classList.remove('hidden');
+
+            Object.keys(lista[0]).forEach(k => {
+                const th = document.createElement('th');
+                th.className = 'px-6 py-4 border-b border-[#30363d]'; th.innerText = k;
+                head.appendChild(th);
+            });
+
+            lista.forEach(r => {
+                const tr = document.createElement('tr');
+                tr.className = 'hover:bg-[#1c2128] transition-colors';
+                Object.values(r).forEach(v => {
+                    const td = document.createElement('td');
+                    td.className = 'px-6 py-4 text-gray-300 border-b border-[#21262d]';
+                    td.innerText = v || '-';
+                    tr.appendChild(td);
+                });
+                body.appendChild(tr);
+            });
+        }
+    </script>
+</body>
+</html>
