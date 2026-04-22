@@ -61,7 +61,7 @@
             <button onclick="cargarDesdeDrive()" class="btn-admin">
                 <span>🔄</span> Actualizar Precios
             </button>
-            <p class="text-[10px] text-gray-500 mt-2 italic text-center">Los datos se sincronizan con Google Drive.</p>
+            <p class="text-[10px] text-gray-500 mt-2 italic text-center">Sincronizado con Excel en la nube.</p>
         </div>
 
         <div id="status" class="mt-auto text-[10px] text-gray-500 font-bold uppercase flex items-center justify-center gap-1">
@@ -71,8 +71,8 @@
 
     <main class="flex-1 p-6 overflow-hidden flex flex-col">
         <div id="vacio" class="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-[#30363d] rounded-xl hidden">
-            <h2 class="text-2xl font-bold text-gray-600">Cargando datos...</h2>
-            <p class="text-gray-500 mt-2 text-sm">Obteniendo lista de precios desde la nube.</p>
+            <h2 id="msgVacioTitulo" class="text-2xl font-bold text-gray-600">Cargando datos...</h2>
+            <p id="msgVacioSub" class="text-gray-500 mt-2 text-sm">Obteniendo lista de precios desde Google Drive.</p>
         </div>
 
         <div id="vistaDatos" class="flex-1 overflow-hidden flex flex-col">
@@ -90,24 +90,27 @@
     <script>
         let datos = [];
         const filtro = document.getElementById('filtro');
-        // URL de exportación directa para archivos Excel de Google Drive
-        const driveUrl = 'https://docs.google.com/spreadsheets/d/1MZJAwRWifDMW3_YaDnAzdFGScb-oLCcn/export?format=xlsx';
+        
+        // Enlace de descarga directa corregido para archivos Excel en Drive
+        const fileId = '1MZJAwRWifDMW3_YaDnAzdFGScb-oLCcn';
+        const driveUrl = `https://docs.google.com/uc?export=download&id=${fileId}`;
 
         async function cargarDesdeDrive() {
             const statusText = document.getElementById('statusText');
             const statusIcon = document.getElementById('statusIcon');
+            const msgTitulo = document.getElementById('msgVacioTitulo');
             
             try {
                 statusText.innerText = 'ACTUALIZANDO...';
                 statusIcon.innerText = '⏳';
 
                 const response = await fetch(driveUrl);
-                if (!response.ok) throw new Error('Error al descargar el archivo');
+                if (!response.ok) throw new Error('No se pudo acceder al archivo. Verifica los permisos de compartir.');
                 
                 const arrayBuffer = await response.arrayBuffer();
-                const data = new Uint8Array(arrayBuffer);
-                const workbook = XLSX.read(data, { type: 'array' });
-                const sheet = workbook.Sheets[workbook.SheetNames[0]];
+                const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
+                const sheetName = workbook.SheetNames[0];
+                const sheet = workbook.Sheets[sheetName];
                 
                 datos = XLSX.utils.sheet_to_json(sheet);
                 
@@ -122,19 +125,19 @@
                 statusText.innerText = 'ERROR DE CARGA';
                 statusIcon.innerText = '❌';
                 
-                // Si falla la carga pero hay datos locales, usarlos
                 const guardados = localStorage.getItem('plenos_db');
                 if (guardados) {
                     datos = JSON.parse(guardados);
                     actualizarTabla(datos);
+                } else {
+                    document.getElementById('vacio').classList.remove('hidden');
+                    document.getElementById('vistaDatos').classList.add('hidden');
+                    msgTitulo.innerText = "Error al conectar con Drive";
                 }
             }
         }
 
-        window.onload = () => {
-            // Intentar cargar datos frescos al iniciar
-            cargarDesdeDrive();
-        };
+        window.onload = cargarDesdeDrive;
 
         filtro.addEventListener('input', (e) => {
             const buscar = e.target.value.toLowerCase();
@@ -151,6 +154,7 @@
             const vacio = document.getElementById('vacio');
             
             head.innerHTML = ''; body.innerHTML = '';
+            
             if (lista.length === 0) {
                 vacio.classList.remove('hidden');
                 vista.classList.add('hidden');
