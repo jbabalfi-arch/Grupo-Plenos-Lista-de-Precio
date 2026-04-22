@@ -72,7 +72,7 @@
     <main class="flex-1 p-6 overflow-hidden flex flex-col">
         <div id="vacio" class="flex-1 flex flex-col items-center justify-center border-2 border-dashed border-[#30363d] rounded-xl hidden">
             <h2 id="msgVacioTitulo" class="text-2xl font-bold text-gray-600">Cargando datos...</h2>
-            <p id="msgVacioSub" class="text-gray-500 mt-2 text-sm">Obteniendo lista de precios desde Google Drive.</p>
+            <p id="msgVacioSub" class="text-gray-500 mt-2 text-sm">Obteniendo lista de precios desde la nube.</p>
         </div>
 
         <div id="vistaDatos" class="flex-1 overflow-hidden flex flex-col">
@@ -91,9 +91,8 @@
         let datos = [];
         const filtro = document.getElementById('filtro');
         
-        // Enlace de descarga directa corregido para archivos Excel en Drive
-        const fileId = '1MZJAwRWifDMW3_YaDnAzdFGScb-oLCcn';
-        const driveUrl = `https://docs.google.com/uc?export=download&id=${fileId}`;
+        // Enlace de publicación oficial que proporcionaste
+        const driveUrl = 'https://docs.google.com/spreadsheets/d/e/2PACX-1vSH_jg0reAY2k6rpchsgulucEAHj3QswjzsngC4pK6xWEZ1SgBh9DaxF6iZ6qvFXg/pub?output=xlsx';
 
         async function cargarDesdeDrive() {
             const statusText = document.getElementById('statusText');
@@ -105,12 +104,12 @@
                 statusIcon.innerText = '⏳';
 
                 const response = await fetch(driveUrl);
-                if (!response.ok) throw new Error('No se pudo acceder al archivo. Verifica los permisos de compartir.');
+                if (!response.ok) throw new Error('No se pudo descargar el archivo publicado');
                 
                 const arrayBuffer = await response.arrayBuffer();
-                const workbook = XLSX.read(new Uint8Array(arrayBuffer), { type: 'array' });
-                const sheetName = workbook.SheetNames[0];
-                const sheet = workbook.Sheets[sheetName];
+                const data = new Uint8Array(arrayBuffer);
+                const workbook = XLSX.read(data, { type: 'array' });
+                const sheet = workbook.Sheets[workbook.SheetNames[0]];
                 
                 datos = XLSX.utils.sheet_to_json(sheet);
                 
@@ -132,7 +131,7 @@
                 } else {
                     document.getElementById('vacio').classList.remove('hidden');
                     document.getElementById('vistaDatos').classList.add('hidden');
-                    msgTitulo.innerText = "Error al conectar con Drive";
+                    msgTitulo.innerText = "Error al conectar con la nube";
                 }
             }
         }
@@ -164,12 +163,14 @@
             vacio.classList.add('hidden');
             vista.classList.remove('hidden');
 
+            // Crear cabecera basada en las llaves del primer objeto
             Object.keys(lista[0]).forEach(k => {
                 const th = document.createElement('th');
                 th.className = 'px-6 py-4 border-b border-[#30363d]'; th.innerText = k;
                 head.appendChild(th);
             });
 
+            // Crear filas
             lista.forEach(r => {
                 const tr = document.createElement('tr');
                 tr.className = 'hover:bg-[#1c2128] transition-colors';
